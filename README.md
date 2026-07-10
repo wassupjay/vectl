@@ -101,6 +101,33 @@ go build ./cmd/vectl
 
 Go 1.22+, single external dependency (`gopkg.in/yaml.v3`).
 
+## Development
+
+Package map:
+
+| Package | Responsibility |
+|---|---|
+| `cmd/vectl` | entrypoint; version via `-ldflags "-X main.version=..."` |
+| `internal/cli` | stdlib-flag subcommands (setup, new, list, test, run, sync, ui, doctor); exit codes 0 ok / 1 config / 2 connectivity / 3 validation / 4 step failure |
+| `internal/config` | `config.yaml` in the OS user config dir |
+| `internal/wirepod` | wire-pod client: `/api-sdk/` robot control + `/api/` custom-intent CRUD |
+| `internal/devbot` | robot dev webserver (port 8888): console vars/funcs, animations |
+| `internal/routine` | YAML schema + validation + embedded templates; step sugar lives in `Step.UnmarshalYAML` |
+| `internal/engine` | step execution, behavior-control lifecycle, `EventSink` progress events |
+| `internal/webui` | embedded web editor + SSE run streaming |
+
+API quirks the clients already handle (do not "simplify" these away):
+- Robot `/consolefunccall` requires `func=` **before** `args=` in the form body; alphabetically-sorted
+  encoders make the server drop the connection. Bodies are built manually.
+- Robot port 8888 needs `Accept-Encoding: identity` and benefits from retries while the robot is busy.
+- wire-pod `say_text` blocks until speech finishes — it uses a 60s timeout client; other calls use 3s.
+- wire-pod returns HTTP 400 ("you must create an intent first") for an empty custom-intent list.
+- `cloud_intent` behaviors only fire when SDK behavior control is not held; the engine releases,
+  fires, waits, and re-assumes around `behavior` steps.
+
+Releases: push a `v*` tag — CI cross-compiles Mac (arm64/amd64), Windows, Linux (amd64/arm64/armv7)
+and publishes archives + checksums automatically.
+
 ## License
 
 MIT
