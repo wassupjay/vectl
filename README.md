@@ -23,12 +23,14 @@ No Go compiler, no plugin builds, no wire-pod restarts. One binary.
 
 ## Quickstart (3 steps)
 
-1. **Download** the binary for your OS from [Releases](../../releases), put it somewhere permanent
-   (not Downloads — wire-pod calls this exact path for voice commands), and make it executable:
+1. **Download** the archive for your OS from [Releases](../../releases), extract it, and move the
+   `vectl` binary somewhere permanent (not Downloads — wire-pod calls this exact path for voice commands):
    ```sh
-   chmod +x vectl
-   # macOS only — clear the download quarantine:
-   xattr -d com.apple.quarantine vectl
+   tar xzf vectl-darwin-arm64.tar.gz        # extracts to vectl-darwin-arm64/
+   mkdir -p ~/vectl/bin && mv vectl-darwin-arm64/vectl ~/vectl/bin/
+   cd ~/vectl/bin
+   # macOS only — clear the download quarantine if it was applied:
+   xattr -d com.apple.quarantine vectl 2>/dev/null || true
    ```
 2. **Setup** (with the wire-pod app running and your robot paired):
    ```sh
