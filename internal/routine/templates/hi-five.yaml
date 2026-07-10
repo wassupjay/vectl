@@ -1,0 +1,11 @@
+description: Gives you a hi-five
+utterances:
+  - give me a hi five
+  - hi five
+  - high five
+steps:
+  - say: "Up top!"
+  - lift: up
+  - wait: 800ms
+  - lift: down
+  - say: "Nice!"

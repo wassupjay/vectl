@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vectl — Vector routines</title>
+<style>
+  :root {
+    --bg: #10141a; --panel: #1a212b; --line: #2a3441; --text: #e6edf3;
+    --dim: #8b98a5; --accent: #4fc3f7; --ok: #66bb6a; --err: #ef5350; --warn: #ffb74d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin-right: auto; }
+  .badge { padding: 2px 10px; border-radius: 10px; font-size: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); }
+  .badge.on { color: var(--ok); border-color: var(--ok); }
+  .badge.off { color: var(--err); border-color: var(--err); }
+  main { flex: 1; display: flex; min-height: 0; }
+  nav { width: 230px; border-right: 1px solid var(--line); padding: 10px; overflow-y: auto; }
+  nav .item { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; }
+  nav .item:hover { background: var(--panel); }
+  nav .item.active { background: var(--panel); color: var(--accent); }
+  nav .dev { color: var(--warn); font-size: 11px; }
+  section { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .toolbar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
+  button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.danger:hover { border-color: var(--err); color: var(--err); }
+  button:disabled { opacity: .4; cursor: default; }
+  textarea { flex: 1; background: var(--bg); color: var(--text); border: 0; outline: 0; resize: none;
+    padding: 14px; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #log { height: 180px; overflow-y: auto; border-top: 1px solid var(--line); padding: 10px 14px;
+    font: 12px/1.7 ui-monospace, Menlo, monospace; background: var(--panel); }
+  #log .step { color: var(--text); } #log .done { color: var(--ok); }
+  #log .error { color: var(--err); } #log .skip, #log .start { color: var(--dim); }
+  #msg { color: var(--dim); font-size: 12px; align-self: center; margin-left: auto; }
+  #msg.err { color: var(--err); }
+  .hint { padding: 30px; color: var(--dim); }
+  .hint code { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>vectl</h1>
+  <span id="robot" class="badge">robot: …</span>
+  <span id="dev" class="badge">dev: …</span>
+  <span id="battery" class="badge">battery: …</span>
+</header>
+<main>
+  <nav id="list"></nav>
+  <section>
+    <div class="toolbar">
+      <button id="new">New</button>
+      <button id="save" disabled>Save</button>
+      <button id="run" disabled>▶ Run</button>
+      <button id="del" class="danger" disabled>Delete</button>
+      <button id="sync">Sync voice commands</button>
+      <span id="msg"></span>
+    </div>
+    <textarea id="editor" spellcheck="false" placeholder="Select a routine on the left, or click New."></textarea>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+let current = null;
+
+const $ = id => document.getElementById(id);
+const msg = (text, isErr) => { const m = $('msg'); m.textContent = text; m.className = isErr ? 'err' : ''; };
+
+async function refreshStatus() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    $('robot').textContent = 'robot: ' + (s.online ? 'online' : 'offline');
+    $('robot').className = 'badge ' + (s.online ? 'on' : 'off');
+    $('dev').textContent = 'dev features: ' + (s.dev ? 'yes' : 'no');
+    $('dev').className = 'badge ' + (s.dev ? 'on' : '');
+    const lvl = {1: 'low', 2: 'ok', 3: 'charging'}[s.battery_level] || '?';
+    $('battery').textContent = 'battery: ' + lvl + (s.on_charger ? ' ⚡' : '');
+  } catch { $('robot').textContent = 'robot: ?'; }
+}
+
+async function refreshList() {
+  const data = await (await fetch('/api/routines')).json();
+  const nav = $('list');
+  nav.innerHTML = '';
+  for (const r of data.routines) {
+    const div = document.createElement('div');
+    div.className = 'item' + (r.name === current ? ' active' : '');
+    div.innerHTML = `<span>${r.name}</span>` + (r.needs_dev ? '<span class="dev">dev</span>' : '');
+    div.onclick = () => select(r.name);
+    div.title = r.utterances.join(' | ');
+    nav.appendChild(div);
+  }
+  for (const e of data.errors) {
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.style.color = 'var(--err)';
+    div.textContent = '⚠ invalid file';
+    div.title = e;
+    nav.appendChild(div);
+  }
+}
+
+async function select(name) {
+  const resp = await fetch('/api/routines/' + name);
+  if (!resp.ok) { msg('load failed', true); return; }
+  current = name;
+  $('editor').value = await resp.text();
+  for (const b of ['save', 'run', 'del']) $(b).disabled = false;
+  msg('');
+  refreshList();
+}
+
+$('new').onclick = async () => {
+  const name = prompt('Routine name (lowercase, hyphens):');
+  if (!name) return;
+  const body = `description: Describe what this routine does\nutterances:\n  - your trigger phrase here\nsteps:\n  - say: "Hello from vectl!"\n`;
+  const resp = await fetch('/api/routines/' + name, {method: 'PUT', body});
+  if (!resp.ok) { msg(await resp.text(), true); return; }
+  await refreshList();
+  select(name);
+};
+
+$('save').onclick = async () => {
+  const resp = await fetch('/api/routines/' + current, {method: 'PUT', body: $('editor').value});
+  if (!resp.ok) { msg(await resp.text(), true); return; }
+  msg('saved — run `sync` to update voice commands');
+  refreshList();
+};
+
+$('del').onclick = async () => {
+  if (!confirm(`Delete ${current}?`)) return;
+  await fetch('/api/routines/' + current, {method: 'DELETE'});
+  current = null;
+  $('editor').value = '';
+  for (const b of ['save', 'run', 'del']) $(b).disabled = true;
+  refreshList();
+};
+
+$('run').onclick = async () => {
+  const saveResp = await fetch('/api/routines/' + current, {method: 'PUT', body: $('editor').value});
+  if (!saveResp.ok) { msg(await saveResp.text(), true); return; }
+  const resp = await fetch('/api/routines/' + current + '/run', {method: 'POST'});
+  if (!resp.ok) { msg(await resp.text(), true); return; }
+  const {run_id} = await resp.json();
+  $('log').innerHTML = '';
+  const es = new EventSource('/api/runs/' + run_id + '/events');
+  es.onmessage = ev => {
+    const e = JSON.parse(ev.data);
+    const div = document.createElement('div');
+    div.className = e.kind;
+    div.textContent = `[${e.kind}] ${e.msg}`;
+    $('log').appendChild(div);
+    $('log').scrollTop = $('log').scrollHeight;
+    if (e.kind === 'done' || e.kind === 'error') es.close();
+  };
+  es.onerror = () => es.close();
+};
+
+$('sync').onclick = async () => {
+  msg('syncing…');
+  const resp = await fetch('/api/sync', {method: 'POST'});
+  const text = await resp.text();
+  if (!resp.ok) { msg(text, true); return; }
+  msg(JSON.parse(text).output.trim().split('\n').pop());
+  refreshList();
+};
+
+refreshStatus();
+refreshList();
+setInterval(refreshStatus, 10000);
+</script>
+</body>
+</html>

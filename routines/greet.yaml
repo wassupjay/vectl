@@ -1,0 +1,13 @@
+# Uses dev-only features (rainbow eyes, named animation) — needs WireOS
+# or a dev-unlocked robot. `vectl setup` detects this automatically.
+description: Big greeting with rainbow eyes
+utterances:
+  - say hello to everyone
+  - greet everyone
+steps:
+  - eyes: rainbow
+  - parallel:
+      - say: "Hello everyone! Great to see you!"
+      - head: up
+  - animation: anim_greeting_hello_01
+  - behavior: fistbump

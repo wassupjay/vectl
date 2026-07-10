@@ -1,0 +1,11 @@
+# vectl routine — say any utterance below to Vector after `vectl sync`.
+# Step reference: say, wait, drive {left,right,for}, spin {dir,speed,for},
+# lift/head (up/down or {speed,for}), eyes (color name, rainbow*, or {hue,sat}),
+# behavior (dance/fistbump/hello/come/trick/wheelie/charger/sleep or intent_*),
+# animation* (name), tts* {speed,pitch}, parallel (list of steps).
+# Steps marked * need a WireOS / dev-unlocked robot.
+description: Describe what this routine does
+utterances:
+  - your trigger phrase here
+steps:
+  - say: "Hello from vectl!"

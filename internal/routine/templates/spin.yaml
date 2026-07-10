@@ -1,0 +1,10 @@
+description: Does a happy spin
+utterances:
+  - do a spin
+  - spin around
+steps:
+  - eyes: lime
+  - say: "Wheee!"
+  - spin: {dir: left, speed: 200, for: 2s}
+  - spin: {dir: right, speed: 200, for: 2s}
+  - eyes: teal
